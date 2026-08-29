@@ -1,0 +1,10 @@
+Flask
+Flask-Cors
+python-dotenv
+pymongo
+numpy
+opencv-python
+requests
+fpdf
+insightface
+onnxruntime
