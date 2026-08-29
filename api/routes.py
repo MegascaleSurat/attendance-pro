@@ -306,8 +306,21 @@ def get_employee_history():
 
 @bp.route('/process', methods=['POST'])
 def process():
-    data = request.json; action_type = data.get('type'); img_bytes = base64.b64decode(data['image'].split(',')[1])
-    frame = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
+    data = request.get_json(silent=True) or {}
+    action_type = data.get('type')
+    image_data = data.get('image')
+
+    if not isinstance(image_data, str) or ',' not in image_data:
+        return jsonify({"success": False, "message": "No image sent"}), 400
+
+    try:
+        img_bytes = base64.b64decode(image_data.split(',')[1])
+        frame = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
+        if frame is None or frame.size == 0:
+            return jsonify({"success": False, "message": "Invalid image data"}), 400
+    except Exception:
+        return jsonify({"success": False, "message": "Invalid image data"}), 400
+
     faces = ai.face_app.get(frame)
     if not faces: return jsonify({"success": False, "message": "No Face Found"})
     face = sorted(faces, key=lambda x: (x.bbox[2]-x.bbox[0])*(x.bbox[3]-x.bbox[1]), reverse=True)[0]
