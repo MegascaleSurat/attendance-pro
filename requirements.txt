@@ -3,7 +3,7 @@ Flask-Cors
 python-dotenv
 pymongo
 numpy
-opencv-python
+opencv-python-headless
 requests
 fpdf
 insightface
