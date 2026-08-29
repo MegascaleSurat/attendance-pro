@@ -24,4 +24,4 @@ COPY . .
 ENV PORT=8080
 
 # Run the application
-CMD ["gunicorn", "app:app", "--bind", "0.0.0.0:8080"]
+CMD gunicorn app:app --bind 0.0.0.0:$PORT
