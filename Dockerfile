@@ -2,6 +2,7 @@ FROM python:3.13-slim
 
 # Install system dependencies for OpenCV
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 \
     libxcb1 \
     libx11-6 \
     libxext6 \
@@ -24,4 +25,5 @@ COPY . .
 ENV PORT=8080
 
 # Run the application
-CMD gunicorn app:app --bind 0.0.0.0:$PORT
+CMD ["sh", "-c", "gunicorn app:app --bind 0.0.0.0:$PORT"]
+
