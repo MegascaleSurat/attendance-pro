@@ -62,14 +62,39 @@ input { width:100%; padding:20px; border-radius:20px; border:none; background:#f
 function updateClock() { const now = new Date(); let h=now.getHours(), m=now.getMinutes(), ap=h>=12?'PM':'AM'; h=h%12||12; m=m<10?'0'+m:m; document.getElementById('time').innerHTML=`${h}:${m}<span>${ap}</span>`; document.getElementById('date').innerText=now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}); } setInterval(updateClock,1000); updateClock();
 let isCam=false, proc=false, mode='IN', kMode='scan', stream=null; const video=document.getElementById('video'), stat=document.getElementById('status');
 function speak(t) { window.speechSynthesis.speak(new SpeechSynthesisUtterance(t)); }
-async function startCam() { try { stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}}); video.srcObject=stream; } catch(e) { stat.innerText="Camera Error"; } }
+async function startCam() {
+    try {
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+        video.srcObject = stream;
+        await new Promise((resolve) => {
+            const onReady = () => {
+                video.removeEventListener('loadedmetadata', onReady);
+                resolve();
+            };
+            video.addEventListener('loadedmetadata', onReady, { once: true });
+            video.play().catch(() => {});
+            if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) resolve();
+        });
+        if (video.videoWidth > 0 && video.videoHeight > 0) {
+            stat.innerText = "Ready...";
+        }
+    } catch (e) {
+        stat.innerText = "Camera Error";
+    }
+}
 function setMode(m) { mode=m; kMode='scan'; isCam=true; document.getElementById('cameraContainer').style.display='flex'; startCam(); }
 function closeCam() { isCam=false; document.getElementById('cameraContainer').style.display='none'; if(stream) stream.getTracks().forEach(t=>t.stop()); }
 function openAdmin() { document.getElementById('admin').style.display='flex'; }
 function closeAdmin() { document.getElementById('admin').style.display='none'; }
 function startReg() { if(!document.getElementById('name').value) return; closeAdmin(); kMode='register'; isCam=true; document.getElementById('cameraContainer').style.display='flex'; startCam(); setTimeout(()=>action('register'),2000); }
 async function action(type) {
-    if(!isCam || proc) return; proc=true; const canvas=document.createElement('canvas'); canvas.width=video.videoWidth; canvas.height=video.videoHeight; canvas.getContext('2d').drawImage(video,0,0);
+    if(!isCam || proc) return;
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+        stat.innerText = "Camera not ready";
+        return;
+    }
+    proc=true; const canvas=document.createElement('canvas'); canvas.width=video.videoWidth; canvas.height=video.videoHeight; canvas.getContext('2d').drawImage(video,0,0);
     try { const res=await fetch('/process',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,name:document.getElementById('name').value,mode,image:canvas.toDataURL('image/jpeg',0.5)})}); const data=await res.json(); stat.innerText=data.message; if(data.success) { speak(data.message); setTimeout(closeCam,2000); } } catch(e) { stat.innerText="Error"; } proc=false;
 }
 setInterval(()=>{ if(isCam && !proc && kMode==='scan') action('scan'); }, 2000);
@@ -310,11 +335,20 @@ def process():
     action_type = data.get('type')
     image_data = data.get('image')
 
-    if not isinstance(image_data, str) or ',' not in image_data:
+    if not isinstance(image_data, str) or not image_data.strip():
+        return jsonify({"success": False, "message": "No image sent"}), 400
+    if ',' not in image_data:
         return jsonify({"success": False, "message": "No image sent"}), 400
 
     try:
-        img_bytes = base64.b64decode(image_data.split(',')[1])
+        payload = image_data.split(',', 1)[1]
+        if not payload.strip():
+            return jsonify({"success": False, "message": "No image sent"}), 400
+
+        img_bytes = base64.b64decode(payload, validate=True)
+        if not img_bytes:
+            return jsonify({"success": False, "message": "No image sent"}), 400
+
         frame = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
         if frame is None or frame.size == 0:
             return jsonify({"success": False, "message": "Invalid image data"}), 400
